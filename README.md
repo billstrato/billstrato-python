@@ -15,7 +15,7 @@ The Python library for [Billstrato](https://billstrato.com): one billing layer f
 pip install billstrato
 ```
 
-Python 3.9 or newer.
+Python 3.10 or newer.
 
 ## Quickstart
 

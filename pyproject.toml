@@ -9,7 +9,7 @@ description = "Python library for the Billstrato API: one billing layer for Stri
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 authors = [{ name = "OrivenTech UG (haftungsbeschränkt)", email = "support@oriven.tech" }]
 keywords = ["billing", "payments", "subscriptions", "stripe", "paypal", "mollie", "klarna", "app store", "google play", "entitlements"]
 classifiers = [
@@ -42,14 +42,14 @@ asyncio_default_fixture_loop_scope = "function"
 
 [tool.ruff]
 line-length = 160
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.format]
 exclude = ["src/billstrato/_async_resources.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
-# Optional[...] stays: typing.get_type_hints must evaluate the annotations on Python 3.9.
+# Optional[...] stays: the models are read with typing.get_type_hints, written for 3.10 and later.
 ignore = ["UP007", "UP006", "UP035", "UP045"]
 
 [tool.ruff.lint.per-file-ignores]

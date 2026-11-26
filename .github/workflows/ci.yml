@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,7 +18,6 @@ jobs:
       - run: ruff format --check src tests scripts examples
       - run: python scripts/gen_async.py --check
       - run: mypy
-        if: matrix.python != '3.9'
       - run: pytest
   build:
     runs-on: ubuntu-latest
