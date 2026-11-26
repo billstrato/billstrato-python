@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "billstrato"
+version = "0.1.0"
+description = "Python library for the Billstrato API: one billing layer for Stripe, PayPal, Mollie, Klarna, the App Store and Google Play."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "OrivenTech UG (haftungsbeschränkt)", email = "support@oriven.tech" }]
+keywords = ["billing", "payments", "subscriptions", "stripe", "paypal", "mollie", "klarna", "app store", "google play", "entitlements"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Office/Business :: Financial",
+  "Typing :: Typed",
+]
+dependencies = ["httpx>=0.25,<1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "pytest-asyncio>=0.23", "ruff>=0.5", "mypy>=1.8"]
+
+[project.urls]
+Homepage = "https://billstrato.com"
+Documentation = "https://billstrato.com/docs/sdks"
+Source = "https://github.com/billstrato/billstrato-python"
+Changelog = "https://github.com/billstrato/billstrato-python/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/billstrato"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 160
+target-version = "py39"
+
+[tool.ruff.format]
+exclude = ["src/billstrato/_async_resources.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+# Optional[...] stays: typing.get_type_hints must evaluate the annotations on Python 3.9.
+ignore = ["UP007", "UP006", "UP035", "UP045"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/billstrato/_async_resources.py" = ["E501"]  # generated
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = false
+strict = true
+files = ["src/billstrato"]

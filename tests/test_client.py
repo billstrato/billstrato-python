@@ -1,0 +1,185 @@
+from __future__ import annotations
+
+import datetime as dt
+
+import httpx
+import pytest
+
+import billstrato
+from billstrato import (
+    INSUFFICIENT_CREDITS,
+    APIConnectionError,
+    APIError,
+    Billstrato,
+    ConflictError,
+    InvalidRequestError,
+    NotFoundError,
+    PaymentRequiredError,
+)
+
+INFO = {
+    "result": {
+        "customer": {"id": "c1", "app_user_id": "u1", "first_seen_at": "2026-11-26T11:54:17.333226+01:00"},
+        "entitlements": {"pro": {"identifier": "pro", "active": True, "expires_at": None, "source": "manual"}},
+        "credits": {"coins": 7},
+        "subscriptions": [{"id": "s1", "status": "active", "amount_minor": 999, "current_period_end": "2026-12-26T16:54:28.086872Z"}],
+        "generated_at": "2026-11-26T10:54:17.3640060Z",
+    }
+}
+
+
+def test_keys_and_environment(monkeypatch):
+    with pytest.raises(ValueError, match="publishable"):
+        Billstrato("pk_test_x")
+    monkeypatch.delenv("BILLSTRATO_SECRET_KEY", raising=False)
+    with pytest.raises(ValueError):
+        Billstrato()
+    monkeypatch.setenv("BILLSTRATO_SECRET_KEY", "sk_live_x")
+    assert Billstrato().environment == "production"
+    assert Billstrato("sk_test_x").environment == "sandbox"
+
+
+def test_info_is_typed_and_sends_the_key(make_client):
+    c, rec = make_client((200, INFO, {}))
+    info = c.customers.info("u 1")
+    assert info.has_entitlement("pro") and not info.has_entitlement("team")
+    assert info.balance("coins") == 7 and info.balance("gems") == 0
+    assert info.customer.first_seen_at.tzinfo is not None
+    assert info.subscriptions[0].has_access and info.subscriptions[0].current_period_end.year == 2026
+    assert info.raw["credits"] == {"coins": 7}
+    r = rec.requests[0]
+    assert r.headers["authorization"] == "Bearer sk_test_abc"
+    assert r.url.path == "/api/v1/customers/info" and r.url.params["app_user_id"] == "u 1"
+    assert "idempotency-key" not in r.headers
+    assert r.headers["user-agent"].startswith("billstrato-python/")
+
+
+def test_expired_entitlement_is_not_active():
+    from billstrato._models import CustomerInfo, from_dict
+
+    past = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).isoformat()
+    info = from_dict(CustomerInfo, {"entitlements": {"pro": {"active": True, "expires_at": past}}})
+    assert not info.has_entitlement("pro")
+
+
+def test_unknown_customer_owns_nothing(make_client):
+    c, _ = make_client((404, {"error": "customer not found", "error_code": "billstrato.customer_not_found"}, {}))
+    assert c.customers.has_entitlement("nobody", "pro") is False
+
+
+def test_lists_answer_bare(make_client):
+    c, rec = make_client((200, [{"uuid": "a", "app_user_id": "u1", "credits": {"coins": 3}}], {}), (200, {"total": 4, "anonymous": 1}, {}))
+    page = c.customers.list(search="u", limit=500)
+    assert page[0].id == "a" and page[0].credits["coins"] == 3
+    assert rec.requests[0].url.params["max_entries"] == "200"
+    assert c.customers.count() == {"total": 4, "anonymous": 1}
+
+
+def test_errors_carry_code_fields_and_request_id(make_client):
+    c, _ = make_client(
+        (402, {"error": "The balance is 5, 10 needed", "error_code": "billstrato.insufficient_credits"}, {"x-request-id": "req-1"}),
+        (400, {"error": "invalid request", "error_code": "invalid_request", "field_errors": {"delta": ["required"]}}, {}),
+        (404, {"error": "nope", "error_code": "billstrato.customer_not_found"}, {}),
+        (409, {"error": "x", "error_code": "billstrato.already_subscribed"}, {}),
+    )
+    with pytest.raises(PaymentRequiredError) as e:
+        c.credits.consume("u1", "coins", 10, key="k1")
+    assert e.value.code == INSUFFICIENT_CREDITS and e.value.status_code == 402 and e.value.request_id == "req-1" and not e.value.retryable
+    with pytest.raises(InvalidRequestError) as e2:
+        c.credits.adjust("u1", "coins", 1, key="k")
+    assert e2.value.field_errors == {"delta": ["required"]}
+    with pytest.raises(NotFoundError):
+        c.customers.info("nobody")
+    with pytest.raises(ConflictError) as e3:
+        c.checkout.create("u1", [{"price_uuid": "p"}], success_url="s", cancel_url="c")
+    assert e3.value.code == billstrato.ALREADY_SUBSCRIBED
+
+
+def test_consume_sends_a_negative_delta_and_the_key(make_client):
+    c, rec = make_client((200, {"result": {"entitlement": "coins", "balance": 90, "replayed": False}}, {}))
+    b = c.credits.consume("u1", "coins", 10, key="render-1", note="image")
+    assert b.balance == 90 and not b.replayed
+    assert rec.body() == {"app_user_id": "u1", "entitlement": "coins", "delta": -10, "idempotency_key_body": "render-1", "note": "image"}
+
+
+def test_retries_keep_the_idempotency_key(make_client):
+    c, rec = make_client(
+        (429, {"error": "slow down", "error_code": "rate_limited"}, {"retry-after": "1"}),
+        (503, {}, {}),
+        (200, {"result": {"id": "g1", "entitlement": "pro"}}, {}),
+    )
+    g = c.customers.grant("u1", "pro", days=7)
+    keys = {r.headers["idempotency-key"] for r in rec.requests}
+    assert g.id == "g1" and len(rec.requests) == 3 and len(keys) == 1 and next(iter(keys)).startswith("sdk-py-")
+
+
+def test_own_idempotency_key_and_checkout_defaults(make_client):
+    c, rec = make_client((200, {"result": {"id": "co", "url": "https://pay", "reused": True}}, {}))
+    co = c.checkout.create("u1", [{"price_uuid": "p"}], success_url="s", cancel_url="c", idempotency_key="order-42")
+    assert co.url == "https://pay" and co.reused
+    assert rec.requests[0].headers["idempotency-key"] == "order-42"
+    assert rec.body()["provider"] == "auto" and rec.body()["items"] == [{"price_uuid": "p", "quantity": 1}]
+
+
+def test_unsafe_writes_are_not_repeated_after_a_server_error(make_client):
+    c, rec = make_client((502, {}, {}), (200, {"result": {"subscription": {"id": "s"}}}, {}))
+    with pytest.raises(APIError):
+        c.subscriptions.extend("s", 7)
+    assert len(rec.requests) == 1
+
+
+def test_retries_stop(make_client):
+    c, rec = make_client((500, {}, {}), (500, {}, {}), (500, {}, {}), (200, {"result": {}}, {}))
+    with pytest.raises(APIError):
+        c.project.context()
+    assert len(rec.requests) == 3
+
+
+def test_request_in_progress_is_retried(make_client):
+    c, rec = make_client((409, {"error": "running", "error_code": "billstrato.request_in_progress"}, {}), (200, {"result": {"refunded_minor": 100}}, {}))
+    assert c.refunds.create("t").refunded_minor == 100
+    assert len(rec.requests) == 2
+
+
+def test_network_errors_are_retried_for_safe_calls():
+    calls = []
+
+    def flaky(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.ConnectError("connection dropped")
+        return httpx.Response(200, json={"result": {"environment": "sandbox"}})
+
+    c = Billstrato("sk_test_x", http_client=httpx.Client(transport=httpx.MockTransport(flaky)))
+    c._sleep = lambda s: None
+    assert c.project.context().environment == "sandbox" and len(calls) == 2
+
+    calls.clear()
+
+    def down(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise httpx.ConnectError("down")
+
+    c2 = Billstrato("sk_test_x", http_client=httpx.Client(transport=httpx.MockTransport(down)))
+    c2._sleep = lambda s: None
+    with pytest.raises(APIConnectionError):
+        c2.subscriptions.extend("s", 1)
+    assert len(calls) == 1  # unsafe: never repeated after a network error
+
+
+def test_iter_all_walks_every_page(make_client):
+    page = lambda n: (200, [{"uuid": str(i)} for i in range(n)], {})  # noqa: E731
+    c, rec = make_client(page(2), page(2), page(1))
+    assert len(list(c.customers.iter_all(page_size=2))) == 5
+    assert rec.requests[2].url.params["entry_offset"] == "4"
+
+
+def test_datetimes_are_sent_as_utc(make_client):
+    c, rec = make_client((200, {"result": {"subscription": {"id": "s"}}}, {}))
+    c.subscriptions.pause("s", resumes_at=dt.datetime(2027, 1, 2, 3, 4, 5))
+    assert rec.body()["resumes_at"] == "2027-01-02T03:04:05Z"
+
+
+def test_context_manager_closes():
+    with Billstrato("sk_test_x") as c:
+        assert c.environment == "sandbox"
