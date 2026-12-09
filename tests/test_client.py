@@ -180,6 +180,56 @@ def test_datetimes_are_sent_as_utc(make_client):
     assert rec.body()["resumes_at"] == "2027-01-02T03:04:05Z"
 
 
+def test_grant_periods_comps_and_credit_grants(make_client):
+    c, rec = make_client(
+        (
+            200,
+            {
+                "result": {
+                    "id": "g1",
+                    "entitlement": "pro",
+                    "starts_at": "2027-01-01T00:00:00Z",
+                    "expires_at": "2027-02-01T00:00:00Z",
+                    "status": "scheduled",
+                }
+            },
+            {},
+        ),
+        (200, {"result": {"id": "c1", "product": "pro_monthly", "price_id": None, "interval": "month", "interval_count": 1, "status": "active"}}, {}),
+        (200, {"result": {"id": "cg1", "entitlement": "coins", "amount": 100, "interval": "month", "mode": "top_up", "periods_booked": 1}}, {}),
+        (200, {"result": {"id": "g1", "entitlement": "pro", "revoked": True}}, {}),
+        (
+            200,
+            {
+                "result": {
+                    "customer": {"id": "x", "app_user_id": "u1"},
+                    "grants": [{"id": "g2", "source": "comp", "comp_id": "c1", "status": "active", "editable": False}],
+                    "comps": [],
+                    "credit_grants": [],
+                    "expiring_credits": [{"entitlement": "coins", "amount": 5, "expires_at": "2027-01-31T00:00:00Z", "lot_id": "l1"}],
+                }
+            },
+            {},
+        ),
+        (200, {"result": {"entitlement": "coins", "balance": 10, "replayed": False}}, {}),
+    )
+    g = c.customers.grant("u1", "pro", starts_at=dt.datetime(2027, 1, 1), expires_at=dt.datetime(2027, 2, 1, tzinfo=dt.timezone.utc))
+    assert g.status == "scheduled" and g.starts_at.year == 2027
+    assert rec.body(0) == {"app_user_id": "u1", "entitlement": "pro", "starts_at": "2027-01-01T00:00:00Z", "expires_at": "2027-02-01T00:00:00Z"}
+    assert rec.requests[0].headers["idempotency-key"]
+    comp = c.customers.create_comp("u1", product="pro_monthly", idempotency_key="comp-1")
+    assert comp.id == "c1" and comp.price_id is None and rec.requests[1].headers["idempotency-key"] == "comp-1"
+    cg = c.credits.create_grant("u1", "coins", 100, interval="month", mode="top_up", expires_after="period")
+    assert cg.mode == "top_up" and cg.periods_booked == 1 and rec.body(2)["expires_after"] == "period"
+    r = c.customers.revoke_grant("g1")
+    assert r.revoked and rec.body(3) == {"grant_uuid": "g1"}
+    given = c.customers.grants("u1")
+    assert given.grants[0].comp_id == "c1" and not given.grants[0].editable and given.expiring_credits[0].amount == 5
+    assert rec.requests[4].url.params["app_user_id"] == "u1"
+    c.credits.add("u1", "coins", 10, "bonus-1", expires_at=dt.datetime(2027, 3, 1))
+    assert rec.body(5)["expires_at"] == "2027-03-01T00:00:00Z" and rec.body(5)["delta"] == 10
+
+
 def test_context_manager_closes():
     with Billstrato("sk_test_x") as c:
         assert c.environment == "sandbox"

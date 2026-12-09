@@ -53,6 +53,22 @@ except PaymentRequiredError as e:
         ...  # ask the user to top up
 ```
 
+## Grants, comps and credit grants
+
+Give access or credits for free, for support cases and promotions. Every create is safe to retry.
+
+```python
+import datetime as dt
+
+jan = dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc)
+client.customers.grant("user_42", "pro", starts_at=jan, expires_at=jan + dt.timedelta(days=31))  # one entitlement for January
+client.customers.create_comp("user_42", product="pro_monthly")  # a whole product, credits refilled each period
+client.credits.create_grant("user_42", "coins", 100, interval="month", expires_after="period")  # 100 coins a month that lapse
+given = client.customers.grants("user_42")  # grants, comps, credit grants, expiring credits
+```
+
+`update_grant`/`revoke_grant`, `update_comp`/`revoke_comp` and `credits.update_grant`/`credits.revoke_grant` change or end them. `credits.add(..., expires_at=...)` books credits that lapse.
+
 ## Checkout
 
 ```python
@@ -167,7 +183,7 @@ Billstrato(
 
 ## Covered API
 
-Customers (info, upsert, session, grant, revoke, alias, export, erase, list, count), credits, checkout, subscriptions (cancel, resume, pause, extend, change, manage link, list), refunds, orders, transactions, catalog (products, entitlements, offerings, discounts, store offers, mappings, sync, import), webhook endpoints, events (list, replay, reprocess, simulate, types, inbound), analytics (including the revenue report and CSV/DATEV bookings export), referrals, legal declarations, price migrations and the owner policy for product changes, imports from RevenueCat, Stripe and the stores, notification forwarding, sandbox reset, project, providers and the readiness check. Connecting providers, keys, team, data processing agreement and billing stay in the console on purpose.
+Customers (info, upsert, session, grant, revoke, grants, comps, alias, export, erase, list, count), credits (including credit grants), checkout, subscriptions (cancel, resume, pause, extend, change, manage link, list), refunds, orders, transactions, catalog (products, entitlements, offerings, discounts, store offers, mappings, sync, import), webhook endpoints, events (list, replay, reprocess, simulate, types, inbound), analytics (including the revenue report and CSV/DATEV bookings export), referrals, legal declarations, price migrations and the owner policy for product changes, imports from RevenueCat, Stripe and the stores, notification forwarding, sandbox reset, project, providers and the readiness check. Connecting providers, keys, team, data processing agreement and billing stay in the console on purpose.
 
 A test compares the library with the API definition, so no route is left out.
 
@@ -183,14 +199,9 @@ BILLSTRATO_TEST_API=http://127.0.0.1:8090/api/v1 BILLSTRATO_TEST_SECRET_KEY=sk_t
 
 ## Releasing
 
-1. Update `version` in `pyproject.toml`, `VERSION` in `src/billstrato/_base.py` and `CHANGELOG.md`.
-2. Tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-3. The `release` workflow checks that the tag matches the version, runs the tests, builds and publishes to PyPI.
+Releases are made by the Billstrato monorepo, which this repository mirrors: after each deploy of the API, an SDK that changed gets the next version (`pyproject.toml`, `VERSION` and `CHANGELOG.md` are updated in the release commit) and the tag `vX.Y.Z`. The `release` workflow checks that the tag matches the version, runs the tests, builds and publishes to PyPI. A version that is on PyPI already is skipped.
 
-One-time setup, no token needed (trusted publishing):
-
-- On pypi.org: *Your account → Publishing → Add a pending publisher*: project `billstrato`, owner `billstrato`, repository `billstrato-python`, workflow `release.yml`, environment `pypi`.
-- In this GitHub repository: *Settings → Environments → New environment* `pypi` (optionally with required reviewers).
+One-time setup, no token needed (trusted publishing): on pypi.org, *Your account → Publishing → Add a pending publisher*: project `billstrato`, owner `billstrato`, repository `billstrato-python`, workflow `release.yml`, environment `pypi`.
 
 ## License
 

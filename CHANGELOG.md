@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Grant periods: `customers.grant(..., starts_at=, expires_at=)` (scheduled grants); `GrantResult` carries `starts_at` and `status`.
+- `customers.grants()` lists grants, comps, credit grants and expiring credits; `customers.update_grant()` / `revoke_grant()` change or end one manual or referral grant.
+- Comps (a product for free, credits refilled each period): `customers.create_comp()`, `update_comp()`, `revoke_comp()`.
+- Credit grants (credits once or every day, week, month or year; `add` or `top_up`; optional lapse): `credits.create_grant()`, `update_grant()`, `revoke_grant()`.
+- Credits that lapse: `credits.adjust(..., expires_at=)` and `credits.add(..., expires_at=)`; `CustomerInfo` gains `comps`, `credit_grants`, `expiring_credits`; ledger entries `expires_at`, `expired_at`, `grant_id`; grants `status`, `editable`, `comp_id`.
+- Event type `credits.expired` (with `lot_id`); `credits.granted` from comps and credit grants carries `grant_id` and `expires_at`.
+- Error codes `GRANT_NOT_EDITABLE`, `INVALID_PERIOD`, `INVALID_EXPIRY`.
+- `subscriptions.change(..., effective="period_end")`: a plan change (downgrade) that waits for the end of the paid period; `Subscription.pending_price_id`, `pending_external_product_id`, `pending_change_at`, `approval_url` (PayPal).
+- `catalog.discounts.upsert(..., max_per_customer=, first_purchase_only=)`; `ManageLink.change_url`.
+- Event types `subscription.change_scheduled` and `subscription.change_canceled`.
+- Price migrations report `skipped_reasons` (`change_scheduled`: the subscription has a scheduled plan change).
+- `409 change_scheduled` from pause and extend while a plan change waits for the period end.
+
 ## 0.1.0 (2026-11-26)
 
 First release.

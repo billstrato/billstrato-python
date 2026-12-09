@@ -77,6 +77,13 @@ def test_new_event_shapes():
     raw = _event("legal.withdrawal_received", '{"legal_request":{"kind":"withdrawal","reference":"W-1"}}')
     ev = construct_event(raw, sign_payload(raw, "s"), "s")
     assert ev.data.legal_request["reference"] == "W-1"
+    assert "credits.expired" in webhooks.EVENT_TYPES
+    raw = _event("credits.expired", '{"customer":{"id":"c","app_user_id":"u"},"entitlement":"coins","delta":-5,"balance":10,"reason":"expired","lot_id":"l1"}')
+    ev = construct_event(raw, sign_payload(raw, "s"), "s")
+    assert ev.data.delta == -5 and ev.data.reason == "expired" and ev.data.lot_id == "l1"
+    raw = _event("credits.granted", '{"entitlement":"coins","delta":100,"balance":100,"reason":"grant","grant_id":"cg1","expires_at":"2027-02-01T00:00:00Z"}')
+    ev = construct_event(raw, sign_payload(raw, "s"), "s")
+    assert ev.data.grant_id == "cg1" and ev.data.expires_at.month == 2
 
 
 def test_export_bytes_keeps_latin1():

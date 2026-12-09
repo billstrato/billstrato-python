@@ -13,17 +13,22 @@ from ._base import Call, clean
 from ._models import (
     AttributionResult,
     Checkout,
+    Comp,
     CreditBalance,
+    CreditGrant,
+    CustomerGrants,
     CustomerInfo,
     CustomerListItem,
     EndpointSecret,
     EraseResult,
+    Grant,
     GrantResult,
     ManageLink,
     OrderListItem,
     ProductResult,
     ProjectContext,
     Refund,
+    RevokedResult,
     Session,
     SimulationResult,
     Subscription,
@@ -100,12 +105,100 @@ class Customers(_Resource):
         entitlement: str,
         *,
         days: Optional[int] = None,
+        starts_at: Optional[_dt.datetime] = None,
+        expires_at: Optional[_dt.datetime] = None,
         note: Optional[str] = None,
         idempotency_key: Optional[str] = None,
     ) -> GrantResult:
-        """Gives an entitlement for free, forever unless ``days`` is set."""
-        body = clean({"app_user_id": app_user_id, "entitlement": entitlement, "days": days, "note": note})
+        """Gives an entitlement for free, until revoked unless ``days`` or ``expires_at`` is set.
+
+        A future ``starts_at`` schedules the grant: the entitlement unlocks then.
+        """
+        body = clean(
+            {
+                "app_user_id": app_user_id,
+                "entitlement": entitlement,
+                "days": days,
+                "starts_at": _ts(starts_at),
+                "expires_at": _ts(expires_at),
+                "note": note,
+            }
+        )
         return self._c._request(Call("POST", "/customers/grant", body=body, idempotency_key=idempotency_key), GrantResult)
+
+    def grants(self, app_user_id: str) -> CustomerGrants:
+        """Everything a customer was given: grants (with source and status), comps, credit grants and credits that lapse."""
+        return self._c._request(Call("GET", "/customers/grants", query={"app_user_id": app_user_id}), CustomerGrants)
+
+    def update_grant(
+        self,
+        grant_id: str,
+        *,
+        expires_at: Optional[_dt.datetime] = None,
+        until_revoked: bool = False,
+        note: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Grant:
+        """Changes the end or the note of a manual or referral grant.
+
+        An ``expires_at`` in the past ends it now; ``until_revoked=True`` removes the end. Grants from
+        subscriptions, orders and comps raise ConflictError (grant_not_editable).
+        """
+        body = clean({"grant_uuid": grant_id, "expires_at": _ts(expires_at), "until_revoked": True if until_revoked else None, "note": note})
+        return self._c._request(Call("POST", "/customers/grants/update", body=body, idempotency_key=idempotency_key), Grant)
+
+    def revoke_grant(self, grant_id: str, *, reason: Optional[str] = None, idempotency_key: Optional[str] = None) -> RevokedResult:
+        """Ends one manual or referral grant now. ``revoked`` is False when it already was."""
+        body = clean({"grant_uuid": grant_id, "reason": reason})
+        return self._c._request(Call("POST", "/customers/grants/revoke", body=body, idempotency_key=idempotency_key), RevokedResult)
+
+    def create_comp(
+        self,
+        app_user_id: str,
+        *,
+        product: Optional[str] = None,
+        price_id: Optional[str] = None,
+        starts_at: Optional[_dt.datetime] = None,
+        expires_at: Optional[_dt.datetime] = None,
+        days: Optional[int] = None,
+        note: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Comp:
+        """Gives a catalogue product for free: its feature entitlements, and its credits each period.
+
+        Pass ``product`` (identifier) or ``price_id`` (picks the refill interval). Until revoked unless
+        ``expires_at`` or ``days`` is set. No payment, no fee.
+        """
+        body = clean(
+            {
+                "app_user_id": app_user_id,
+                "product": product,
+                "price_uuid": price_id,
+                "starts_at": _ts(starts_at),
+                "expires_at": _ts(expires_at),
+                "days": days,
+                "note": note,
+            }
+        )
+        return self._c._request(Call("POST", "/customers/comps/create", body=body, idempotency_key=idempotency_key), Comp)
+
+    def update_comp(
+        self,
+        comp_id: str,
+        *,
+        expires_at: Optional[_dt.datetime] = None,
+        until_revoked: bool = False,
+        note: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> Comp:
+        """Changes the end or the note of a comp and all its grants. An ``expires_at`` in the past ends it now."""
+        body = clean({"comp_uuid": comp_id, "expires_at": _ts(expires_at), "until_revoked": True if until_revoked else None, "note": note})
+        return self._c._request(Call("POST", "/customers/comps/update", body=body, idempotency_key=idempotency_key), Comp)
+
+    def revoke_comp(self, comp_id: str, *, reason: Optional[str] = None, idempotency_key: Optional[str] = None) -> RevokedResult:
+        """Ends all grants of a comp now and stops its refills. Credits already booked stay."""
+        body = clean({"comp_uuid": comp_id, "reason": reason})
+        return self._c._request(Call("POST", "/customers/comps/revoke", body=body, idempotency_key=idempotency_key), RevokedResult)
 
     def revoke(self, app_user_id: str, entitlement: str, *, reason: Optional[str] = None, idempotency_key: Optional[str] = None) -> JSON:
         """Ends the manual grants of an entitlement. Purchases are not touched."""
@@ -153,19 +246,106 @@ class Credits(_Resource):
     """Credit bookings. Give every booking its own key: a retry counts once, and a balance never drops below zero."""
 
     def adjust(
-        self, app_user_id: str, entitlement: str, delta: int, key: str, *, note: Optional[str] = None, idempotency_key: Optional[str] = None
+        self,
+        app_user_id: str,
+        entitlement: str,
+        delta: int,
+        key: str,
+        *,
+        note: Optional[str] = None,
+        expires_at: Optional[_dt.datetime] = None,
+        idempotency_key: Optional[str] = None,
     ) -> CreditBalance:
-        """Books ``delta`` (positive adds, negative consumes). Overdrawing raises PaymentRequiredError (insufficient_credits)."""
-        body = clean({"app_user_id": app_user_id, "entitlement": entitlement, "delta": delta, "idempotency_key_body": key, "note": note})
+        """Books ``delta`` (positive adds, negative consumes). Overdrawing raises PaymentRequiredError (insufficient_credits).
+
+        ``expires_at`` (only for a positive delta) lets the credits lapse: what is not spent by then expires.
+        """
+        body = clean(
+            {"app_user_id": app_user_id, "entitlement": entitlement, "delta": delta, "idempotency_key_body": key, "note": note, "expires_at": _ts(expires_at)}
+        )
         return self._c._request(Call("POST", "/customers/credits", body=body, idempotency_key=idempotency_key), CreditBalance)
 
     def consume(self, app_user_id: str, entitlement: str, amount: int, key: str, *, note: Optional[str] = None) -> CreditBalance:
         """Takes ``amount`` credits for the use identified by ``key``, e.g. the id of a generated image."""
         return self.adjust(app_user_id, entitlement, -abs(amount), key, note=note)
 
-    def add(self, app_user_id: str, entitlement: str, amount: int, key: str, *, note: Optional[str] = None) -> CreditBalance:
-        """Books ``amount`` credits, e.g. a bonus or a support credit."""
-        return self.adjust(app_user_id, entitlement, abs(amount), key, note=note)
+    def add(
+        self, app_user_id: str, entitlement: str, amount: int, key: str, *, note: Optional[str] = None, expires_at: Optional[_dt.datetime] = None
+    ) -> CreditBalance:
+        """Books ``amount`` credits, e.g. a bonus or a support credit, lapsing at ``expires_at`` if given."""
+        return self.adjust(app_user_id, entitlement, abs(amount), key, note=note, expires_at=expires_at)
+
+    def create_grant(
+        self,
+        app_user_id: str,
+        entitlement: str,
+        amount: int,
+        *,
+        interval: Optional[str] = None,
+        mode: Optional[str] = None,
+        starts_at: Optional[_dt.datetime] = None,
+        ends_at: Optional[_dt.datetime] = None,
+        expires_after: Optional[str] = None,
+        expires_at: Optional[_dt.datetime] = None,
+        note: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> CreditGrant:
+        """Books credits automatically: ``interval`` "once" (default), "day", "week", "month" or "year".
+
+        ``mode`` "add" (default) books ``amount`` each period, "top_up" raises the balance to ``amount``.
+        ``expires_after`` ("period" or a length like "30d", "2w", "3m", "1y") or ``expires_at`` lets bookings lapse.
+        """
+        body = clean(
+            {
+                "app_user_id": app_user_id,
+                "entitlement": entitlement,
+                "amount": amount,
+                "interval": interval,
+                "mode": mode,
+                "starts_at": _ts(starts_at),
+                "ends_at": _ts(ends_at),
+                "expires_after": expires_after,
+                "expires_at": _ts(expires_at),
+                "note": note,
+            }
+        )
+        return self._c._request(Call("POST", "/customers/credit_grants/create", body=body, idempotency_key=idempotency_key), CreditGrant)
+
+    def update_grant(
+        self,
+        credit_grant_id: str,
+        *,
+        amount: Optional[int] = None,
+        mode: Optional[str] = None,
+        ends_at: Optional[_dt.datetime] = None,
+        until_revoked: bool = False,
+        expires_after: Optional[str] = None,
+        expires_at: Optional[_dt.datetime] = None,
+        note: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
+    ) -> CreditGrant:
+        """Changes a credit grant from its next booking on; bookings already made keep their amount and expiry.
+
+        ``expires_after="none"`` removes the lapse; ``until_revoked=True`` removes the end.
+        """
+        body = clean(
+            {
+                "credit_grant_uuid": credit_grant_id,
+                "amount": amount,
+                "mode": mode,
+                "ends_at": _ts(ends_at),
+                "until_revoked": True if until_revoked else None,
+                "expires_after": expires_after,
+                "expires_at": _ts(expires_at),
+                "note": note,
+            }
+        )
+        return self._c._request(Call("POST", "/customers/credit_grants/update", body=body, idempotency_key=idempotency_key), CreditGrant)
+
+    def revoke_grant(self, credit_grant_id: str, *, reason: Optional[str] = None, idempotency_key: Optional[str] = None) -> RevokedResult:
+        """Stops further bookings. Credits already booked stay and lapse as booked."""
+        body = clean({"credit_grant_uuid": credit_grant_id, "reason": reason})
+        return self._c._request(Call("POST", "/customers/credit_grants/revoke", body=body, idempotency_key=idempotency_key), RevokedResult)
 
     def balance(self, app_user_id: str, entitlement: str) -> int:
         """The current balance of one credit entitlement."""
@@ -222,7 +402,10 @@ class Subscriptions(_Resource):
         out = self._c._request(Call("POST", path, body=body, unsafe=unsafe, idempotency_key=idempotency_key))
         from ._models import from_dict
 
-        return from_dict(Subscription, out.get("subscription", {}) if isinstance(out, dict) else {})
+        data = dict(out.get("subscription", {})) if isinstance(out, dict) else {}
+        if isinstance(out, dict) and out.get("approval_url"):
+            data["approval_url"] = out["approval_url"]  # PayPal: the customer approves the plan change there
+        return from_dict(Subscription, data)
 
     def cancel(self, subscription_id: str, *, mode: str = "at_period_end", reason: Optional[str] = None, idempotency_key: Optional[str] = None) -> Subscription:
         """Cancels at the period end (default) or ``mode="immediately"``."""
@@ -240,9 +423,12 @@ class Subscriptions(_Resource):
         """Gives free days. Not retried after a network error: a second call would extend twice."""
         return self._action("/subscriptions/extend", {"subscription_uuid": subscription_id, "days": days}, True, idempotency_key)
 
-    def change(self, subscription_id: str, price_id: str, *, proration: Optional[str] = None, idempotency_key: Optional[str] = None) -> Subscription:
-        """Moves to another price. ``proration`` is "prorate" or "none"."""
-        body = clean({"subscription_uuid": subscription_id, "price_uuid": price_id, "proration": proration})
+    def change(
+        self, subscription_id: str, price_id: str, *, proration: Optional[str] = None, effective: Optional[str] = None, idempotency_key: Optional[str] = None
+    ) -> Subscription:
+        """Moves to another price. ``proration`` is "prorate" or "none". ``effective="period_end"`` waits for the end of
+        the paid period (a downgrade; shown as ``pending_price_id`` until then); the current price drops a scheduled change."""
+        body = clean({"subscription_uuid": subscription_id, "price_uuid": price_id, "proration": proration, "effective": effective})
         return self._action("/subscriptions/change", body, False, idempotency_key)
 
     def manage_link(
@@ -447,6 +633,8 @@ class Discounts(_Resource):
         product_identifier: Optional[str] = None,
         max_redemptions: Optional[int] = None,
         expires_at: Optional[_dt.datetime] = None,
+        max_per_customer: Optional[int] = None,
+        first_purchase_only: Optional[bool] = None,
         idempotency_key: Optional[str] = None,
     ) -> JSON:
         """Creates a promotion code. ``discount_type`` is percentage (``percent_bps``, 2000 = 20 %) or fixed_amount."""
@@ -463,6 +651,8 @@ class Discounts(_Resource):
                 "product_identifier": product_identifier,
                 "max_redemptions": max_redemptions,
                 "expires_at": _ts(expires_at),
+                "max_per_customer": max_per_customer,
+                "first_purchase_only": first_purchase_only,
             }
         )
         return self._c._request(Call("POST", "/catalog/discounts/upsert", body=body, idempotency_key=idempotency_key))

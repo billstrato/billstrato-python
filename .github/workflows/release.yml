@@ -1,6 +1,8 @@
 # A tag vX.Y.Z publishes to PyPI with trusted publishing (no token stored here).
 # One-time setup on pypi.org: Publishing -> add a (pending) publisher for project "billstrato",
 # owner "billstrato", repository "billstrato-python", workflow "release.yml", environment "pypi".
+# The Billstrato monorepo creates the tag after a deploy (its scripts/sync_sdk.sh --release).
+# A version that is on PyPI already is skipped, so the workflow can run again.
 name: release
 on:
   push:
@@ -33,3 +35,5 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true

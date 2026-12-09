@@ -152,6 +152,12 @@ class Subscription:
     ended_at: Optional[_dt.datetime] = None
     cancel_reason: str = ""
     management_url: Optional[str] = None
+    # A plan change waiting for the end of the period.
+    pending_price_id: Optional[str] = None
+    pending_external_product_id: Optional[str] = None
+    pending_change_at: Optional[_dt.datetime] = None
+    # Set by a plan change the customer approves at the provider first (PayPal).
+    approval_url: Optional[str] = None
     raw: Dict[str, Any] = _RAW
 
     @property
@@ -211,6 +217,11 @@ class CreditEntry:
     reason: str = ""
     note: str = ""
     created_at: Optional[_dt.datetime] = None
+    expires_at: Optional[_dt.datetime] = None
+    """When added credits lapse; ``expired_at`` when they did."""
+    expired_at: Optional[_dt.datetime] = None
+    grant_id: Optional[str] = None
+    """The comp or credit grant that booked it (reason "grant")."""
     raw: Dict[str, Any] = _RAW
 
 
@@ -219,11 +230,98 @@ class Grant:
     id: str = ""
     entitlement: str = ""
     source: str = ""
+    """subscription, order, manual, referral or comp."""
     starts_at: Optional[_dt.datetime] = None
     expires_at: Optional[_dt.datetime] = None
     revoked_at: Optional[_dt.datetime] = None
     revoke_reason: str = ""
     note: str = ""
+    status: str = ""
+    """scheduled, active, expired or revoked."""
+    editable: bool = False
+    """True for manual and referral grants (update_grant, revoke_grant)."""
+    comp_id: Optional[str] = None
+    raw: Dict[str, Any] = _RAW
+
+
+@dataclasses.dataclass(frozen=True)
+class Comp:
+    """A catalogue product given for free."""
+
+    id: str = ""
+    product: str = ""
+    product_name: str = ""
+    price_id: Optional[str] = None
+    interval: str = ""
+    interval_count: int = 0
+    starts_at: Optional[_dt.datetime] = None
+    expires_at: Optional[_dt.datetime] = None
+    revoked_at: Optional[_dt.datetime] = None
+    revoke_reason: str = ""
+    note: str = ""
+    status: str = ""
+    """scheduled, active, expired or revoked."""
+    next_refill_at: Optional[_dt.datetime] = None
+    created_at: Optional[_dt.datetime] = None
+    raw: Dict[str, Any] = _RAW
+
+
+@dataclasses.dataclass(frozen=True)
+class CreditGrant:
+    """Credits booked once or every period."""
+
+    id: str = ""
+    entitlement: str = ""
+    amount: int = 0
+    interval: str = ""
+    """once, day, week, month or year."""
+    mode: str = ""
+    """add or top_up."""
+    starts_at: Optional[_dt.datetime] = None
+    ends_at: Optional[_dt.datetime] = None
+    expires_after: str = ""
+    expires_at: Optional[_dt.datetime] = None
+    revoked_at: Optional[_dt.datetime] = None
+    revoke_reason: str = ""
+    note: str = ""
+    status: str = ""
+    """scheduled, active, ended or revoked."""
+    next_booking_at: Optional[_dt.datetime] = None
+    periods_booked: int = 0
+    created_at: Optional[_dt.datetime] = None
+    raw: Dict[str, Any] = _RAW
+
+
+@dataclasses.dataclass(frozen=True)
+class ExpiringCredit:
+    """Credits that lapse, with what is left of the booking."""
+
+    entitlement: str = ""
+    amount: int = 0
+    expires_at: Optional[_dt.datetime] = None
+    lot_id: str = ""
+    raw: Dict[str, Any] = _RAW
+
+
+@dataclasses.dataclass(frozen=True)
+class CustomerGrants:
+    """Everything a customer was given."""
+
+    customer: CustomerRef = dataclasses.field(default_factory=CustomerRef)
+    grants: List[Grant] = dataclasses.field(default_factory=list)
+    comps: List[Comp] = dataclasses.field(default_factory=list)
+    credit_grants: List[CreditGrant] = dataclasses.field(default_factory=list)
+    expiring_credits: List[ExpiringCredit] = dataclasses.field(default_factory=list)
+    raw: Dict[str, Any] = _RAW
+
+
+@dataclasses.dataclass(frozen=True)
+class RevokedResult:
+    """Answer to revoking one grant, comp or credit grant. ``revoked`` is False when it already was."""
+
+    id: str = ""
+    entitlement: str = ""
+    revoked: bool = False
     raw: Dict[str, Any] = _RAW
 
 
@@ -239,6 +337,9 @@ class CustomerInfo:
     transactions: List[Transaction] = dataclasses.field(default_factory=list)
     credit_ledger: List[CreditEntry] = dataclasses.field(default_factory=list)
     grants: List[Grant] = dataclasses.field(default_factory=list)
+    comps: List[Comp] = dataclasses.field(default_factory=list)
+    credit_grants: List[CreditGrant] = dataclasses.field(default_factory=list)
+    expiring_credits: List[ExpiringCredit] = dataclasses.field(default_factory=list)
     generated_at: Optional[_dt.datetime] = None
     raw: Dict[str, Any] = _RAW
 
@@ -262,7 +363,10 @@ class Session:
 class GrantResult:
     id: str = ""
     entitlement: str = ""
+    starts_at: Optional[_dt.datetime] = None
     expires_at: Optional[_dt.datetime] = None
+    status: str = ""
+    """scheduled or active."""
     raw: Dict[str, Any] = _RAW
 
 
@@ -309,6 +413,7 @@ class ManageLink:
     # Personal one-click pages for this customer (BGB 312k cancellation, 356a withdrawal).
     cancel_url: Optional[str] = None
     withdraw_url: Optional[str] = None
+    change_url: Optional[str] = None
     raw: Dict[str, Any] = _RAW
 
 
@@ -498,6 +603,10 @@ class EventData:
     delta: Optional[int] = None
     balance: Optional[int] = None
     reason: Optional[str] = None
+    # credits.granted from a comp or credit grant (reason "grant"); credits.expired carries lot_id.
+    grant_id: Optional[str] = None
+    lot_id: Optional[str] = None
+    expires_at: Optional[_dt.datetime] = None
     hint: Optional[str] = None
     # product.entitlements_changed carries {"id", "identifier"}, other events the identifier: see product_identifier.
     product: Any = None

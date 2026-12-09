@@ -97,6 +97,9 @@ PROVIDER_CANNOT = "billstrato.provider_cannot"
 IDEMPOTENCY_KEY_REUSED = "billstrato.idempotency_key_reused"
 REQUEST_IN_PROGRESS = "billstrato.request_in_progress"
 CONNECTION_FAILED = "billstrato.connection_failed"
+GRANT_NOT_EDITABLE = "billstrato.grant_not_editable"
+INVALID_PERIOD = "billstrato.invalid_period"
+INVALID_EXPIRY = "billstrato.invalid_expiry"
 
 _BY_STATUS = {
     400: InvalidRequestError,
