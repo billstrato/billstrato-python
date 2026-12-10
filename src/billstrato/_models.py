@@ -103,6 +103,9 @@ class Customer:
     first_seen_at: Optional[_dt.datetime] = None
     last_seen_at: Optional[_dt.datetime] = None
     erased_at: Optional[_dt.datetime] = None
+    # What the buyer entered at a checkout.
+    billing_country: Optional[str] = None
+    tax_id: Optional[str] = None
     raw: Dict[str, Any] = _RAW
 
 
@@ -207,6 +210,10 @@ class Transaction:
     occurred_at: Optional[_dt.datetime] = None
     subscription_id: Optional[str] = None
     order_id: Optional[str] = None
+    # The provider's documents for the buyer; empty when it has none.
+    receipt_url: Optional[str] = None
+    invoice_url: Optional[str] = None
+    invoice_pdf: Optional[str] = None
     raw: Dict[str, Any] = _RAW
 
 
@@ -326,6 +333,23 @@ class RevokedResult:
 
 
 @dataclasses.dataclass(frozen=True)
+class Receipt:
+    """The provider's documents of one charge, for a "Download invoice" button."""
+
+    id: str = ""
+    provider: str = ""
+    amount_minor: int = 0
+    currency: str = ""
+    status: str = ""
+    occurred_at: Optional[_dt.datetime] = None
+    # A link the provider does not have is empty.
+    receipt_url: Optional[str] = None
+    invoice_url: Optional[str] = None
+    invoice_pdf: Optional[str] = None
+    raw: Dict[str, Any] = _RAW
+
+
+@dataclasses.dataclass(frozen=True)
 class CustomerInfo:
     """Everything about one customer. Ask for entitlements, never for products or prices."""
 
@@ -341,6 +365,8 @@ class CustomerInfo:
     credit_grants: List[CreditGrant] = dataclasses.field(default_factory=list)
     expiring_credits: List[ExpiringCredit] = dataclasses.field(default_factory=list)
     generated_at: Optional[_dt.datetime] = None
+    # Charges that have a receipt or an invoice.
+    receipts: List[Receipt] = dataclasses.field(default_factory=list)
     raw: Dict[str, Any] = _RAW
 
     def has_entitlement(self, identifier: str) -> bool:
@@ -380,11 +406,20 @@ class CreditBalance:
 
 
 @dataclasses.dataclass(frozen=True)
+class ErasedSubscription:
+    id: str = ""
+    provider: str = ""
+    raw: Dict[str, Any] = _RAW
+
+
+@dataclasses.dataclass(frozen=True)
 class EraseResult:
     erased: bool = False
     customer_id: str = ""
-    renewals_stopped: List[str] = dataclasses.field(default_factory=list)
-    still_renewing: List[str] = dataclasses.field(default_factory=list)
+    # Subscriptions that no longer renew.
+    renewals_stopped: List[ErasedSubscription] = dataclasses.field(default_factory=list)
+    # Only the buyer can end these (App Store after a forced erasure). Tell them.
+    still_renewing: List[ErasedSubscription] = dataclasses.field(default_factory=list)
     raw: Dict[str, Any] = _RAW
 
 
@@ -400,6 +435,9 @@ class Checkout:
     total_minor: int = 0
     expires_at: Optional[_dt.datetime] = None
     reused: bool = False
+    # VAT in total_minor and "inclusive" or "exclusive"; missing on a reused checkout.
+    tax_minor: int = 0
+    tax_behavior: Optional[str] = None
     raw: Dict[str, Any] = _RAW
 
 
@@ -583,6 +621,10 @@ class EventTransaction:
     subscription_id: Optional[str] = None
     order_id: Optional[str] = None
     occurred_at: Optional[_dt.datetime] = None
+    # The provider's documents for the buyer; empty when it has none.
+    receipt_url: Optional[str] = None
+    invoice_url: Optional[str] = None
+    invoice_pdf: Optional[str] = None
     raw: Dict[str, Any] = _RAW
 
 

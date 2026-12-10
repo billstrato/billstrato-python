@@ -91,6 +91,8 @@ CUSTOMER_NOT_FOUND = "billstrato.customer_not_found"
 NO_PROVIDER = "billstrato.no_provider"
 PROVIDER_NOT_CONNECTED = "billstrato.provider_not_connected"
 ACTIVE_STORE_SUBSCRIPTION = "billstrato.active_store_subscription"
+# The value of a promotion code cannot change: create a new code.
+DISCOUNT_VALUE_FIXED = "billstrato.discount_value_fixed"
 DPA_REQUIRED = "billstrato.dpa_required"
 BILLING_REQUIRED = "billstrato.billing_required"
 PROVIDER_CANNOT = "billstrato.provider_cannot"

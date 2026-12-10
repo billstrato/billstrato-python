@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 (2026-12-10)
+
+- **Fixed:** `EraseResult.renewals_stopped` and `still_renewing` are lists of `ErasedSubscription` (`id`, `provider`), as the API answers; they were annotated as strings and held dicts.
+- `receipt_url`, `invoice_url` and `invoice_pdf` on `Transaction` and `EventTransaction`; `CustomerInfo.receipts`; `Customer.billing_country` and `tax_id`; `Checkout.tax_minor` and `tax_behavior`.
+- `DISCOUNT_VALUE_FIXED`: the API refuses an upsert that would change what a known promotion code is worth.
+
 ## 0.1.0 (2026-11-26)
 
 First release.

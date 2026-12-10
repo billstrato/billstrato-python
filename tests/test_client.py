@@ -233,3 +233,38 @@ def test_grant_periods_comps_and_credit_grants(make_client):
 def test_context_manager_closes():
     with Billstrato("sk_test_x") as c:
         assert c.environment == "sandbox"
+
+
+def test_erase_names_subscriptions(make_client):
+    answer = {
+        "erased": True,
+        "customer_id": "c1",
+        "renewals_stopped": [{"id": "s1", "provider": "stripe"}],
+        "still_renewing": [{"id": "s2", "provider": "app_store"}],
+    }
+    c, _ = make_client((200, {"result": answer}, {}), (200, {"result": {"erased": True, "customer_id": "c1"}}, {}))
+    r = c.customers.erase("u", force=True)
+    assert r.erased and r.renewals_stopped[0].id == "s1" and r.still_renewing[0].provider == "app_store"
+    assert c.customers.erase("u").renewals_stopped == []
+
+
+def test_info_carries_receipts(make_client):
+    links = {"receipt_url": "https://pay.example/r", "invoice_url": "https://pay.example/i", "invoice_pdf": ""}
+    receipt = {"id": "t1", "provider": "stripe", "amount_minor": 999, "currency": "EUR", "status": "succeeded", "occurred_at": "2026-12-01T10:00:00Z"}
+    result = {
+        "customer": {"id": "c1", "billing_country": "DE", "tax_id": "DE123"},
+        "transactions": [{"id": "t1", "kind": "charge", **links}],
+        "receipts": [{**receipt, **links}],
+    }
+    c, _ = make_client((200, {"result": result}, {}))
+    info = c.customers.info("u")
+    assert info.transactions[0].receipt_url == "https://pay.example/r" and info.transactions[0].invoice_pdf == ""
+    assert info.receipts[0].invoice_url == "https://pay.example/i" and info.receipts[0].occurred_at.year == 2026
+    assert info.customer.billing_country == "DE" and info.customer.tax_id == "DE123"
+
+
+def test_code_with_another_value_is_refused(make_client):
+    c, _ = make_client((409, {"error": "The code X already exists", "error_code": "billstrato.discount_value_fixed"}, {}))
+    with pytest.raises(ConflictError) as e:
+        c.catalog.discounts.upsert(code="X", name="X", discount_type="percentage", percent_bps=1000)
+    assert e.value.code == billstrato.DISCOUNT_VALUE_FIXED

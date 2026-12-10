@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "billstrato"
-version = "0.1.0"
+version = "0.1.1"
 description = "Python library for the Billstrato API: one billing layer for Stripe, PayPal, Mollie, Klarna, the App Store and Google Play."
 readme = "README.md"
 license = "MIT"
