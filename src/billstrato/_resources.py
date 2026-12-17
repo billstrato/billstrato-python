@@ -530,6 +530,7 @@ class Products(_Resource):
         existing_owners: Optional[str] = None,
         notify: Optional[bool] = None,
         remove_from_lifetime: Optional[bool] = None,
+        requires_entitlement: Optional[str] = None,
         idempotency_key: Optional[str] = None,
     ) -> ProductResult:
         """Creates or updates a product and mirrors it to every connected provider. Declarative: send it on every deploy.
@@ -537,11 +538,16 @@ class Products(_Resource):
         ``kind`` is subscription, consumable, non_consumable or physical. ``prices``:
         ``{"currency": "EUR", "amount_minor": 999, "interval": "month", "trial_days": 7}``.
         ``entitlements``: ``{"identifier": "pro"}`` or credits ``{"identifier": "coins", "credits": 100,
-        "credit_policy": "reset", "credit_interval": "month"}``.
+        "credit_policy": "reset_plan", "credit_interval": "month"}``. A refill adds to the balance (``accumulate``,
+        the default), starts from zero with bought top-ups included (``reset``), or takes back only what is left of
+        the plan's own credits (``reset_plan``).
 
         When the entitlements change, ``existing_owners`` decides what owners get: ``apply_now`` (default),
         ``at_renewal`` or ``keep``. ``notify`` emits customer.product_changed per affected owner;
         ``remove_from_lifetime`` also takes removed entitlements from one-time buyers.
+
+        ``requires_entitlement="pro"`` lets only customers who hold pro buy the product (a credit top-up); others
+        get ConflictError (entitlement_required_to_buy) at the checkout. Omit it to keep the rule, ``""`` removes it.
         """
         body = clean(
             {
@@ -557,6 +563,7 @@ class Products(_Resource):
                 "existing_owners": existing_owners,
                 "notify": notify,
                 "remove_from_lifetime": remove_from_lifetime,
+                "requires_entitlement": requires_entitlement,
             }
         )
         return self._c._request(Call("POST", "/catalog/products/upsert", body=body, idempotency_key=idempotency_key), ProductResult)
@@ -889,6 +896,18 @@ class Analytics(_Resource):
     def providers(self, *, days: int = 30) -> List[JSON]:
         """Revenue by provider."""
         return self._c._request(Call("GET", "/console_analytics/providers", query={"days": days}))
+
+    def payment_methods(self, *, days: int = 30) -> List[JSON]:
+        """What buyers paid with: ``payment_method``, ``currency``, ``amount_minor``, ``payments``."""
+        return self._c._request(Call("GET", "/console_analytics/payment_methods", query={"days": days}))
+
+    def top_products(self, *, days: int = 30) -> List[JSON]:
+        """The five products with the highest net revenue per currency."""
+        return self._c._request(Call("GET", "/console_analytics/top_products", query={"days": days}))
+
+    def top_customers(self, *, days: int = 30) -> List[JSON]:
+        """The five customers with the highest net revenue per currency. It names people: the key needs to read payments."""
+        return self._c._request(Call("GET", "/console_commerce/top_customers", query={"days": days}))
 
     def report(self, *, days: int = 30) -> JSON:
         """Revenue, MRR, churn, trial conversion and cohorts in the reporting currency (1 to 400 days)."""

@@ -160,6 +160,15 @@ client.catalog.products.upsert(
     entitlements=[{"identifier": "pro"}],
     prices=[{"currency": "EUR", "amount_minor": 999, "interval": "month", "trial_days": 7}],
 )
+# A top-up only Pro customers can buy. Everybody else gets a ConflictError (entitlement_required_to_buy).
+client.catalog.products.upsert(
+    "coins_500",
+    name="500 coins",
+    kind="consumable",
+    entitlements=[{"identifier": "coins", "credits": 500}],
+    prices=[{"currency": "EUR", "amount_minor": 499}],
+    requires_entitlement="pro",
+)
 ```
 
 ## Errors and retries

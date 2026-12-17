@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 (2026-12-17)
+
+- `"credit_policy": "reset_plan"` in `catalog.products.upsert`: a refill takes back only what is left of the plan's own credits; top-ups the customer bought stay. `"reset"` still clears the whole balance.
+- `analytics.payment_methods()`, `analytics.top_products()` and `analytics.top_customers()`.
+- Products for some customers only, e.g. credit top-ups for Pro: `catalog.products.upsert(..., requires_entitlement="pro")` (omitted keeps the rule, `""` removes it), `ProductResult.requires_entitlement` and the code `ENTITLEMENT_REQUIRED_TO_BUY` (409 at the checkout).
+
 ## 0.1.1 (2026-12-10)
 
 - **Fixed:** `EraseResult.renewals_stopped` and `still_renewing` are lists of `ErasedSubscription` (`id`, `provider`), as the API answers; they were annotated as strings and held dicts.

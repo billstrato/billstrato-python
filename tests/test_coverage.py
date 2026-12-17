@@ -141,6 +141,9 @@ def every_call(c):
         lambda: c.analytics.series(days=30),
         lambda: c.analytics.subscriptions(days=30),
         lambda: c.analytics.providers(days=30),
+        lambda: c.analytics.payment_methods(days=30),
+        lambda: c.analytics.top_products(days=30),
+        lambda: c.analytics.top_customers(days=30),
         lambda: c.analytics.usage(),
         lambda: c.referrals.configure(
             enabled=True, entitlement="e", referrer_credits=1, referee_credits=1, referrer_days=1, referee_days=1, max_rewards_per_referrer=1
@@ -156,7 +159,9 @@ def every_call(c):
         lambda: c.providers.verify("stripe"),
         lambda: c.providers.verify("app_store", app_id="com.example.app"),
         lambda: c.providers.set_forwarding("app_store", url="https://x", app_id="com.example.app"),
-        lambda: c.catalog.products.upsert("p", name="n", kind="subscription", existing_owners="keep", notify=True, remove_from_lifetime=True),
+        lambda: c.catalog.products.upsert(
+            "p", name="n", kind="subscription", existing_owners="keep", notify=True, remove_from_lifetime=True, requires_entitlement="pro"
+        ),
         lambda: c.catalog.products.owners("p"),
         lambda: c.catalog.prices.migrate("a", "b", effective_at=now, mode="opt_in", note="n"),
         lambda: c.catalog.prices.migrations(),

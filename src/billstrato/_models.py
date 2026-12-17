@@ -562,6 +562,8 @@ class ProductResult:
     id: str = ""
     identifier: str = ""
     prices: List[Price] = dataclasses.field(default_factory=list)
+    requires_entitlement: str = ""
+    """The entitlement a buyer must hold, empty if everybody may buy."""
     raw: Dict[str, Any] = _RAW
 
 

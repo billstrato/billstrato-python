@@ -64,7 +64,8 @@ class NotFoundError(BillstratoError):
 
 
 class ConflictError(BillstratoError):
-    """409: e.g. billstrato.already_subscribed, billstrato.already_owned."""
+    """409: e.g. billstrato.already_subscribed, billstrato.already_owned,
+    billstrato.entitlement_required_to_buy."""
 
 
 class InvalidRequestError(BillstratoError):
@@ -87,6 +88,8 @@ class APIError(BillstratoError):
 INSUFFICIENT_CREDITS = "billstrato.insufficient_credits"
 ALREADY_SUBSCRIBED = "billstrato.already_subscribed"
 ALREADY_OWNED = "billstrato.already_owned"
+# The product is only for customers who hold an entitlement (requires_entitlement).
+ENTITLEMENT_REQUIRED_TO_BUY = "billstrato.entitlement_required_to_buy"
 CUSTOMER_NOT_FOUND = "billstrato.customer_not_found"
 NO_PROVIDER = "billstrato.no_provider"
 PROVIDER_NOT_CONNECTED = "billstrato.provider_not_connected"
