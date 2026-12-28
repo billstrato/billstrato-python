@@ -14,7 +14,7 @@ import httpx
 
 from ._errors import REQUEST_IN_PROGRESS, APIConnectionError, BillstratoError, error_from_response
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 DEFAULT_BASE_URL = "https://api.billstrato.com/api/v1"
 SANDBOX = "sandbox"
 PRODUCTION = "production"

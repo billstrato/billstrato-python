@@ -600,6 +600,7 @@ class ProjectContext:
     environment: str = ""
     key_preset: str = ""
     project: Dict[str, Any] = dataclasses.field(default_factory=dict)
+    ai_clients_see_personal_data: bool = False
     raw: Dict[str, Any] = _RAW
 
 
