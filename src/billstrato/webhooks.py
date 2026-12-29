@@ -125,6 +125,7 @@ EVENT_TYPES: Iterable[str] = (
     "subscription.action_required",
     "subscription.trial_ending",
     "subscription.price_change_scheduled",
+    "subscription.price_change_reminder",
     "subscription.price_change_pending",
     "subscription.price_change_accepted",
     "subscription.price_change_declined",
