@@ -604,6 +604,8 @@ class ProjectContext:
     key_preset: str = ""
     project: Dict[str, Any] = dataclasses.field(default_factory=dict)
     ai_clients_see_personal_data: bool = False
+    #: The VAT that checkouts and receipts carry: behavior, rate_bps, reduced_rate_bps, automatic, note_de, note_en.
+    tax: Dict[str, Any] = dataclasses.field(default_factory=dict)
     raw: Dict[str, Any] = _RAW
 
 
