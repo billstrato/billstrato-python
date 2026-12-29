@@ -86,6 +86,9 @@ _RAW: Any = dataclasses.field(default_factory=dict, repr=False, compare=False)
 class CustomerRef:
     id: str = ""
     app_user_id: str = ""
+    # Other ids of the same customer, merged after the sign-in or imported: an
+    # account of yours may be named here only.
+    aliases: List[str] = dataclasses.field(default_factory=list)
     raw: Dict[str, Any] = _RAW
 
 
