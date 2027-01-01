@@ -364,6 +364,7 @@ class AsyncCheckoutSessions(_Resource):
         payment_methods: Optional[Sequence[str]] = None,
         locale: Optional[str] = None,
         metadata: Optional[JSON] = None,
+        eligibility_checked: Optional[bool] = None,
         idempotency_key: Optional[str] = None,
     ) -> Checkout:
         """Starts a hosted checkout and returns its URL.
@@ -371,6 +372,8 @@ class AsyncCheckoutSessions(_Resource):
         ``items`` are catalog prices ``{"price_uuid": …, "quantity": 1}`` or, for one-time sales,
         ``{"name": …, "amount_minor": …, "currency": …}``. An identical open checkout is returned again
         (``reused``). A second subscription for paid access raises ConflictError (already_subscribed).
+        ``eligibility_checked=True`` says that your server has checked itself that the customer may buy
+        products with ``requires_entitlement``, for example because it gave them the plan.
         """
         lines = [dict(i) for i in items]
         for line in lines:
@@ -387,6 +390,7 @@ class AsyncCheckoutSessions(_Resource):
                 "payment_methods": list(payment_methods) if payment_methods is not None else None,
                 "locale": locale,
                 "metadata": metadata,
+                "eligibility_checked": eligibility_checked,
             }
         )
         return await self._c._request(Call("POST", "/checkout/create", body=body, idempotency_key=idempotency_key), Checkout)

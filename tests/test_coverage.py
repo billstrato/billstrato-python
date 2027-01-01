@@ -54,6 +54,7 @@ def every_call(c):
             payment_methods=["card"],
             locale="de",
             metadata={},
+            eligibility_checked=True,
         ),
         lambda: c.subscriptions.cancel("s", mode="immediately", reason="r"),
         lambda: c.subscriptions.resume("s"),
